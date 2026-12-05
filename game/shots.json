@@ -1,0 +1,6 @@
+[
+  {"name":"1-cover","path":"/?shot=cover&seed=1","width":1280,"height":800},
+  {"name":"2-scan","path":"/?shot=scan&seed=1","width":1280,"height":800},
+  {"name":"3-contracts","path":"/?shot=contracts&seed=1","width":1280,"height":800},
+  {"name":"4-title","path":"/?shot=title&seed=1","width":1280,"height":800}
+]
