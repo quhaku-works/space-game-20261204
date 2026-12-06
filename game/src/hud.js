@@ -1,5 +1,6 @@
 import { CONTRACTS } from './config.js';
 import { contractProgress, visibleContracts } from './contracts.js';
+import { benefitTag } from './discoveries.js';
 import { clockLabel, laneWindowCountdown, laneWindowState } from './lanes.js';
 import { diamond, disc, drawKestrel, drawPlanet, drawStarField, label, line, PALETTE, ring } from './render.js';
 import { flightSpeed } from './ship.js';
@@ -107,7 +108,21 @@ function drawDiscoveryLog(ctx, run) {
     const y = 573 + index * 36;
     line(ctx, 946, y - 13, 1248, y - 13, rule);
     label(ctx, anomaly.name, 946, y, 13, white, { weight: 700 });
-    label(ctx, '+' + anomaly.value + ' D', 1248, y, 12, teal, { align: 'right', weight: 700 });
+    const tag = benefitTag(anomaly);
+    let reward = '+' + anomaly.value + ' D' + (tag ? ' · ' + tag : '');
+    let rewardSize = 12;
+    ctx.font = '700 13px monospace';
+    const nameWidth = ctx.measureText(anomaly.name).width;
+    ctx.font = '700 12px monospace';
+    if (nameWidth + ctx.measureText(reward).width + 14 > 302) {
+      rewardSize = 11;
+      ctx.font = '700 11px monospace';
+    }
+    if (nameWidth + ctx.measureText(reward).width + 14 > 302) {
+      reward = '+' + anomaly.value + ' D';
+      rewardSize = 12;
+    }
+    label(ctx, reward, 1248, y, rewardSize, teal, { align: 'right', weight: 700 });
     label(ctx, anomaly.detail, 946, y + 15, 11, muted);
   }
 }

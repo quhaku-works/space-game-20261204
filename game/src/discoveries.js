@@ -6,6 +6,11 @@ const benefitLabels = {
   hull: ['+12 hull', '+12 HULL']
 };
 
+export function benefitTag(anomaly) {
+  const labels = benefitLabels[anomaly.benefit];
+  return labels ? labels[1] : '';
+}
+
 export function surveyAnomaly(run, anomaly) {
   if (run.surveyed.has(anomaly.id)) return false;
   const { resources } = run;
