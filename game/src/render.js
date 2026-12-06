@@ -1,8 +1,7 @@
 import { CHART } from './config.js';
-import { clockLabel, laneWindowCountdown, laneWindowState, routeForecast, tierLabel } from './lanes.js';
+import { laneWindowState } from './lanes.js';
 import { mulberry32 } from './random.js';
 import { flightSpeed } from './ship.js';
-import { sectorYieldMultiplier } from './starmap.js';
 import { nextThreat, threatDistance } from './threats.js';
 
 export const PALETTE = {
@@ -247,90 +246,13 @@ function drawRelay(ctx, x, y, size, color) {
   line(ctx, x, y - size, x, y + size, color, 1.4);
 }
 
-const BADGE_OFFSETS = [
-  [0, -36], [0, 36], [0, -62], [0, 62], [-30, -36], [30, -36], [-30, 36], [30, 36],
-  [0, -92], [0, 92], [-56, -62], [56, -62], [-56, 62], [56, 62],
-  [84, 0], [112, 0], [-84, 0], [-112, 0], [0, -120], [0, 120], [0, 0]
-];
-
-function drawRouteBadges(ctx, run, obstacles) {
-  const transit = run.ship.transit;
-  const anchor = transit ? transit.to : run.system;
-  const lanes = anchor.lanes.filter(lane => lane !== transit?.lane);
-  lanes.sort((a, b) => laneWindowCountdown(a, run.time).seconds - laneWindowCountdown(b, run.time).seconds);
-  if (transit) lanes.unshift(transit.lane);
-
-  for (const lane of lanes.slice(0, 3)) {
-    const f = routeForecast(run, lane, lane === transit?.lane ? transit.progress : 0);
-    const state = laneWindowState(lane, run.time, f.crossNormal);
-    const window = clockLabel(f.windowSec);
-    let line1;
-    let line2;
-    if (!f.open) {
-      line1 = 'SEALED ' + window;
-      line2 = 'WAIT −' + Math.ceil(f.windowSec) + 's O₂';
-    } else {
-      line1 = '−' + f.fuelCost + '% FUEL';
-      line2 = clockLabel(f.crossNormal);
-      if (f.crossNormal > f.windowSec) line2 += ' / ' + window;
-      else if (f.targetTier > 1) line2 += ' · ' + tierLabel(f.targetTier) + ' DATA';
-    }
-
-    ctx.font = '700 12px monospace';
-    const width = Math.max(ctx.measureText(line1).width, ctx.measureText(line2).width) + 20;
-    const dx = (lane.b.x - lane.a.x) / lane.length;
-    const dy = (lane.b.y - lane.a.y) / lane.length;
-    const midX = (lane.b.x + lane.a.x) / 2;
-    const midY = (lane.b.y + lane.a.y) / 2;
-    for (const [along, perp] of BADGE_OFFSETS) {
-      const x = midX + along * dx - perp * dy;
-      const y = midY + along * dy + perp * dx;
-      const left = x - width / 2;
-      const top = y - 23;
-      const right = left + width;
-      const bottom = y + 23;
-      if (left - 2 < 18 || right + 2 > 920 || top - 2 < 154 || bottom + 2 > 710) continue;
-      if (obstacles.some(([ox, oy, ow, oh]) =>
-        left - 2 < ox + ow && right + 2 > ox && top - 2 < oy + oh && bottom + 2 > oy)) continue;
-      ctx.beginPath();
-      ctx.roundRect(left, top, width, 46, 16);
-      ctx.fillStyle = '#0a161ef2';
-      ctx.fill();
-      ctx.strokeStyle = PALETTE[state];
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-      label(ctx, line1, x, y - 5, 12, PALETTE.white, { align: 'center', weight: 700 });
-      label(ctx, line2, x, y + 14, 12, PALETTE.white, { align: 'center', weight: 700 });
-      obstacles.push([left, top, width, 46]);
-      break;
-    }
-  }
-}
-
 function drawSectorMap(ctx, run) {
   drawPlanet(ctx, 725, 480, 172, '#bf885e', true, true);
   drawPlanet(ctx, 211, 484, 82, '#629597', false);
-  ctx.fillStyle = '#09131b78';
+  ctx.fillStyle = '#09131b54';
   ctx.fillRect(18, 154, 902, 556);
-  const xBands = [18, 347, 638, 920];
-  const yBands = [154, 432, 710];
-  const headers = run.map.regions.map((name, region) => {
-    const column = region % 3;
-    const row = Math.floor(region / 3);
-    const multiplier = sectorYieldMultiplier(region);
-    ctx.fillStyle = 'rgba(255,190,107,' + ((multiplier - 1) * 0.025) + ')';
-    ctx.fillRect(xBands[column], yBands[row], xBands[column + 1] - xBands[column], yBands[row + 1] - yBands[row]);
-    return { text: name.toUpperCase() + ' · ' + tierLabel(multiplier), x: [36, 358, 688][column], y: row ? 672 : 184 };
-  });
   chartGrid(ctx, false);
   for (const lane of run.map.lanes) drawAlignmentLane(ctx, run, lane);
-  const shipLabel = shipLabelPosition(run.ship);
-  const threat = threatMarkerPosition(run, run.ship);
-  const obstacles = [
-    [shipLabel.x - 7, shipLabel.y - 16, 137, 39],
-    [threat.x + 18, threat.y - 12, 127, 22],
-    [threat.x - 21, threat.y - 21, 42, 42]
-  ];
   for (const system of run.map.systems) {
     const selected = system === run.system || system === run.lane.a || system === run.lane.b;
     const color = selected ? (system === run.system ? PALETTE.teal : PALETTE.amber) : '#afc7c9';
@@ -341,26 +263,37 @@ function drawSectorMap(ctx, run) {
     const align = system.x < 42 ? 'left' : 'center';
     label(ctx, system.name.toUpperCase(), system.x, system.y + shift, selected ? 14 : 10,
       selected ? color : '#bfd0d1b5', { align, weight: selected ? 700 : 400 });
-    const width = system.name.length * (selected ? 8.4 : 6) + 8;
-    obstacles.push([system.x - width / 2, system.y + shift - 14, width, 16],
-      [system.x - 7, system.y - 7, 14, 14]);
   }
-  for (const [region, { text, x, y }] of headers.entries()) {
-    label(ctx, text, x, y, 12, region === 0 ? PALETTE.teal : PALETTE.muted, { weight: region === 0 ? 700 : 400 });
-    obstacles.push([x, y - 14, text.length * 7.2 + 8, 16]);
-  }
+  label(ctx, 'THE VEIL', 36, 184, 12, PALETTE.teal, { weight: 700 });
+  label(ctx, 'HALCYON REACH', 378, 184, 12, PALETTE.muted);
+  label(ctx, 'CINDER SHELF', 690, 184, 12, PALETTE.muted);
   ctx.fillStyle = '#0a141deb';
   ctx.fillRect(19, 680, 900, 29);
   line(ctx, 19, 680, 919, 680, PALETTE.line);
+  label(ctx, 'VESPER DEEP', 36, 699, 12, PALETTE.muted);
+  label(ctx, 'PALE MERIDIAN', 177, 699, 12, PALETTE.muted);
+  label(ctx, 'THE FAR SHORE', 326, 699, 12, PALETTE.muted);
   for (const [status, x] of [['open', 555], ['closing', 660], ['closed', 785]]) {
     line(ctx, x, 695, x + 21, 695, PALETTE[status], 2);
     label(ctx, status.toUpperCase(), x + 29, 699, 11, PALETTE[status]);
   }
-  drawRouteBadges(ctx, run, obstacles);
 }
+
+const regionalStarlight = ['#cb7545', '#9a7293', '#a5aa8a', '#547faa'];
 
 function drawLocalWorlds(ctx, run) {
   const center = systemProjection(run.system, run.system);
+  if (run.system.region >= 2) {
+    const color = regionalStarlight[run.system.region - 2];
+    const x = center.x + 120;
+    const y = center.y - 52;
+    const light = ctx.createRadialGradient(x, y, 0, x, y, 480);
+    light.addColorStop(0, color + '63');
+    light.addColorStop(0.47, color + '30');
+    light.addColorStop(1, color + '00');
+    ctx.fillStyle = light;
+    ctx.fillRect(CHART.x, CHART.y, CHART.width, CHART.height);
+  }
   for (const radius of [52, 105, 158, 210, 254]) {
     ring(ctx, center.x, center.y, radius, '#85c7cb31');
   }
@@ -373,18 +306,27 @@ function drawLocalWorlds(ctx, run) {
       label(ctx, 'RELAY STATION', point.x - 19, point.y + 4, 11, PALETTE.teal, { align: 'right', weight: 700 });
       continue;
     }
-    drawPlanet(ctx, point.x, point.y, [0, 64, 39, 27, 33][index], world.color, index === 1, index === 1);
-    label(ctx, world.kind.toUpperCase(), point.x, point.y + [0, 79, 53, 40, 46][index], 11,
+    drawPlanet(ctx, point.x, point.y, [0, 64, 39, 27, 33][index], world.color, world.gas ?? index === 1, world.rings ?? index === 1);
+    label(ctx, (world.caption ?? world.kind).toUpperCase(), point.x, point.y + [0, 79, 53, 40, 46][index], 11,
       world.friendly ? PALETTE.teal : PALETTE.muted, { align: 'center', weight: 700 });
   }
 }
 
+function activeDiscovery(run) {
+  const flash = run.discoveryFlash;
+  return flash && flash.system === run.system.id && run.time - flash.at < 3.5 ? flash : null;
+}
+
 export function signalCallouts(run) {
   const stack = { left: 0, right: 0 };
-  return run.system.anomalies.filter(signal => run.revealed.has(signal.id)).map(anomaly => {
+  const discovery = activeDiscovery(run);
+  return run.system.anomalies.filter(signal =>
+    run.revealed.has(signal.id) && !(discovery && run.surveyed.has(signal.id))
+  ).map(anomaly => {
     const point = systemProjection(run.system, anomaly);
     const right = point.x > 473;
-    return { anomaly, point, right, left: right ? 709 : 36, top: 262 + stack[right ? 'right' : 'left']++ * 70 };
+    const top = discovery && !right ? 345 : 262;
+    return { anomaly, point, right, left: right ? 709 : 36, top: top + stack[right ? 'right' : 'left']++ * 70 };
   });
 }
 
@@ -414,6 +356,77 @@ function drawScannedSignals(ctx, run) {
   }
 }
 
+function drawDiscoveryBurst(ctx, run, flash, shipPoint) {
+  const { x, y } = systemProjection(run.system, flash);
+  const age = run.time - flash.at;
+  const radius = 22 + age * 77;
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, (3.5 - age) / 0.75);
+
+  const glow = ctx.createRadialGradient(x, y, 0, x, y, radius + 29);
+  glow.addColorStop(0, '#ffd1808c');
+  glow.addColorStop(0.3, '#f4aa4e40');
+  glow.addColorStop(1, '#f4aa4e00');
+  disc(ctx, x, y, radius + 29, glow);
+  ring(ctx, x, y, radius, '#f9be7780', 1.3);
+  ring(ctx, x, y, radius * 0.72, '#ffd089db', 2);
+  ring(ctx, x, y, radius * 0.40, '#ffde9e9c', 1.2);
+
+  const dx = shipPoint.x - x;
+  const dy = shipPoint.y - y;
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.quadraticCurveTo(x + dx * 0.5 + dy * 0.32, y + dy * 0.5 - dx * 0.32, shipPoint.x, shipPoint.y);
+  ctx.strokeStyle = '#ffcf85';
+  ctx.lineWidth = 1.85;
+  ctx.stroke();
+  diamond(ctx, x, y, 8, '#fff0b8');
+  disc(ctx, x, y, 2.5, '#fff0b8');
+  ctx.restore();
+}
+
+function drawThrustWake(ctx, ship, point) {
+  const length = 56 + ship.thrust * 58;
+  const lateral = ship.vy * Math.cos(ship.angle) - ship.vx * Math.sin(ship.angle);
+  const bend = -Math.sign(lateral || 1) * (11 + Math.min(22, Math.abs(lateral) * 2));
+  ctx.save();
+  ctx.translate(point.x, point.y);
+  ctx.rotate(ship.angle);
+  const trail = ctx.createLinearGradient(-length, 0, -17, 0);
+  trail.addColorStop(0, '#e8975500');
+  trail.addColorStop(0.42, '#e89755a0');
+  trail.addColorStop(1, '#fff0bb');
+  ctx.beginPath();
+  ctx.moveTo(-length, bend);
+  ctx.quadraticCurveTo(-64, bend * 0.16, -17, 0);
+  ctx.strokeStyle = trail;
+  ctx.lineWidth = 2.35;
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawDiscoveryCard(ctx, run, flash) {
+  const x = 36;
+  const y = 215;
+  const w = 300;
+  const h = 112;
+  ctx.fillStyle = '#101920f5';
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = '#806348';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+  line(ctx, x, y + 0.5, x + w, y + 0.5, PALETTE.amber);
+  const region = run.map.regions[run.system.region].toUpperCase();
+  const prefix = run.system.name + ' ';
+  const name = flash.name.startsWith(prefix) ? flash.name.slice(prefix.length) : flash.name;
+  label(ctx, 'DISCOVERY LANDED  /  ' + region, x + 14, y + 26, 12, PALETTE.amber, { weight: 700 });
+  label(ctx, name.toUpperCase(), x + 14, y + 58, 24, PALETTE.white, { weight: 700 });
+  line(ctx, x + 14, y + 69.5, x + w - 14, y + 69.5, '#80634885');
+  ctx.font = '700 18px monospace';
+  ctx.fillStyle = PALETTE.teal;
+  ctx.fillText('+' + flash.value + ' DATA   ·   ' + flash.benefit, x + 14, y + 96, w - 28);
+}
+
 function drawBerthServices(ctx, run) {
   ctx.fillStyle = '#0b1923ee';
   ctx.fillRect(36, 250, 204, 113);
@@ -424,17 +437,12 @@ function drawBerthServices(ctx, run) {
   label(ctx, 'E  UNDOCK', 49, 346, 11, PALETTE.amber, { weight: 700 });
 }
 
-function threatMarkerPosition(run, point) {
+function drawThreatMarker(ctx, run, point) {
   const threat = nextThreat(run);
   const distance = threatDistance(threat, run.time);
   const radius = Math.min(164, 76 + distance * 13);
   const x = Math.max(100, Math.min(790, point.x + Math.cos(threat.angle) * radius));
   const y = Math.max(220, Math.min(614, point.y + Math.sin(threat.angle) * radius));
-  return { threat, x, y };
-}
-
-function drawThreatMarker(ctx, run, point) {
-  const { threat, x, y } = threatMarkerPosition(run, point);
   ctx.setLineDash([3, 6]);
   line(ctx, point.x, point.y, x, y, '#ff898070');
   ctx.setLineDash([]);
@@ -443,13 +451,6 @@ function drawThreatMarker(ctx, run, point) {
   ctx.fillStyle = '#251d25ef';
   ctx.fillRect(x + 18, y - 12, 127, 22);
   label(ctx, threat.name.toUpperCase(), x + 22, y + 4, 12, PALETTE.red, { weight: 700 });
-}
-
-function shipLabelPosition(point) {
-  return {
-    x: Math.min(740, Math.max(35, point.x + 37)),
-    y: Math.min(650, Math.max(208, point.y + 28))
-  };
 }
 
 export function drawNavigationMap(ctx, run) {
@@ -468,6 +469,7 @@ export function drawNavigationMap(ctx, run) {
     drawSectorMap(ctx, run);
   }
   const point = local ? systemProjection(run.system, run.ship) : run.ship;
+  const discovery = local && activeDiscovery(run);
   drawThreatMarker(ctx, run, point);
   if (local && !run.ship.docked) drawScannedSignals(ctx, run);
   if (local && run.ship.target) {
@@ -477,14 +479,20 @@ export function drawNavigationMap(ctx, run) {
     ctx.setLineDash([]);
     diamond(ctx, target.x, target.y, 7, PALETTE.teal);
   }
+  if (discovery) {
+    drawDiscoveryBurst(ctx, run, discovery, point);
+    if (!run.ship.docked && run.ship.thrust > 0) drawThrustWake(ctx, run.ship, point);
+  }
   ring(ctx, point.x, point.y, 32, '#f1e6c275');
   drawKestrel(ctx, point.x, point.y, run.ship.angle, run.ship.thrust, run.time, 1.02, run.ship.shieldUntil > run.time);
-  const { x: shipLabelX, y: shipLabelY } = shipLabelPosition(point);
+  const shipLabelX = Math.min(740, Math.max(35, point.x + 37));
+  const shipLabelY = Math.min(650, Math.max(208, point.y + 28));
   ctx.fillStyle = '#0a161eec';
   ctx.fillRect(shipLabelX - 7, shipLabelY - 16, 137, 39);
   label(ctx, 'SSV KESTREL', shipLabelX, shipLabelY, 13, PALETTE.white, { weight: 700 });
   label(ctx, run.ship.docked ? 'DOCKED' : run.ship.stranded ? 'DRIFTING' : run.ship.transit ? 'IN TRANSIT' : 'LOCAL FLIGHT',
     shipLabelX, shipLabelY + 16, 11, run.ship.stranded ? PALETTE.red : PALETTE.amber);
+  if (discovery) drawDiscoveryCard(ctx, run, discovery);
   ctx.restore();
   ctx.strokeStyle = PALETTE.line;
   ctx.lineWidth = 1;

@@ -1,10 +1,40 @@
 import { ANOMALIES, SYSTEMS, WORLDS, WORLD_NAMES } from './config.js';
 import { mulberry32 } from './random.js';
 
-const SECTOR_YIELD = [1, 1.5, 2, 1.5, 2, 3];
-export function sectorYieldMultiplier(region) {
-  return SECTOR_YIELD[region] ?? 1;
-}
+const regionalWorlds = [
+  null,
+  [
+    ['#a9b59b', -0.84, false],
+    ['#467b72', 0.38, true],
+    ['#c0ccc1', -0.18, false],
+    ['#607d79', 0.33, false]
+  ],
+  [
+    ['#ce8050', 0.72, true],
+    ['#50545c', 0.90, false, 'volcanic world'],
+    ['#ddca87', 0.31, false, 'sulfur moon'],
+    ['#577fb1', 1.75, false, 'ice giant', true]
+  ],
+  [
+    ['#8a798e', 1.18, false],
+    ['#555b7e', 0.67, false],
+    ['#c0a6bb', 0.70, false],
+    ['#776982', 1.16, true]
+  ],
+  [
+    ['#d4caad', -1.07, true],
+    ['#818e7b', -0.63, false],
+    ['#dbdfcf', -0.85, true],
+    ['#a8a18b', -0.65, false]
+  ],
+  [
+    ['#6885a8', -1.53, false],
+    ['#4d7c8b', -1.13, false],
+    ['#9abdd2', -0.76, true],
+    ['#526b8c', -1.28, true]
+  ]
+];
+const mirrorTide = ANOMALIES.find(([name]) => name === 'Mirror Tide');
 
 export function generateStarMap(seed) {
   const random = mulberry32(seed);
@@ -23,9 +53,16 @@ export function generateStarMap(seed) {
       };
       for (let index = 0; index < WORLDS.length; index++) {
         const template = WORLDS[index];
-        const angle = index * Math.PI * 0.4 + random() * 0.42;
+        let angle = index * Math.PI * 0.4 + random() * 0.42;
+        const regional = regionalWorlds[region]?.[index - 1];
+        let appearance = template;
+        if (regional) {
+          const [color, offset, rings, caption, gas = index === 1] = regional;
+          angle += offset;
+          appearance = { ...template, color, rings, caption, gas };
+        }
         system.worlds.push({
-          ...template, id: id * 5 + index,
+          ...appearance, id: id * 5 + index,
           name: index === 0 && id === 0 ? template.name : system.name + ' ' + template.name,
           x: system.x + Math.cos(angle) * (index === 0 ? 0 : 25 + index * 5),
           y: system.y + Math.sin(angle) * (index === 0 ? 0 : 25 + index * 5),
@@ -34,13 +71,14 @@ export function generateStarMap(seed) {
       }
       const count = (row + column) % 2 === 0 ? 3 : 2;
       for (let index = 0; index < count; index++) {
-        const [name, detail, value, benefit] = ANOMALIES[(index + id * 3) % ANOMALIES.length];
+        const template = id === 14 && index === 0 ? mirrorTide : ANOMALIES[(index + id * 3) % ANOMALIES.length];
+        const [name, detail, value, benefit] = template;
         const angle = -0.62 + index * 2.08 + random() * 0.28;
         const radius = 30 + index * 5 + random() * 11;
         const anomaly = {
           id: anomalyOrder.length, system: id,
           name: id === 0 ? name : system.name + ' ' + name,
-          detail, value: Math.round(value * sectorYieldMultiplier(region)), benefit,
+          detail, value, benefit,
           x: system.x + Math.cos(angle) * radius,
           y: system.y + Math.sin(angle) * radius
         };

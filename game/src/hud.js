@@ -1,7 +1,9 @@
 import { CONTRACTS } from './config.js';
 import { contractProgress, visibleContracts } from './contracts.js';
-import { clockLabel, laneWindowState, routeForecast, tierLabel } from './lanes.js';
+import { clockLabel, laneWindowCountdown, laneWindowState } from './lanes.js';
 import { diamond, disc, drawKestrel, drawPlanet, drawStarField, label, line, PALETTE, ring } from './render.js';
+import { flightSpeed } from './ship.js';
+import { oppositeSystem } from './starmap.js';
 import { nextThreat, threatDistance } from './threats.js';
 
 const { white, muted, teal, amber, red, panel, line: rule } = PALETTE;
@@ -38,30 +40,16 @@ function drawVitalsAndWindow(ctx, run) {
   meter(ctx, 278, 'HULL', Math.ceil(res.hull) + '%', res.hull / 100, res.hull < 35 ? red : '#b2c8ce');
   meter(ctx, 401, 'DATA', String(res.cargo) + ' D', res.cargo / 80, teal);
   line(ctx, 523, 78, 523, 133, rule);
-  const progress = run.ship.transit ? run.ship.transit.progress : 0;
-  const forecast = routeForecast(run, run.lane, progress);
-  const state = laneWindowState(run.lane, run.time, forecast.crossNormal);
+  const window = laneWindowCountdown(run.lane, run.time);
+  const state = laneWindowState(run.lane, run.time, run.lane.length / flightSpeed(run));
   const color = PALETTE[state];
-  const { from, to } = run.ship.transit || { from: run.system, to: forecast.destination };
-  const willDrift = forecast.open && forecast.crossNormal > forecast.windowSec;
+  const { from, to } = run.ship.transit || { from: run.system, to: oppositeSystem(run.lane, run.system) };
   label(ctx, 'NEXT WINDOW', 540, 91, 13, color, { weight: 700 });
-  label(ctx, (forecast.open ? 'CLOSES' : 'OPENS') + ' ' + clockLabel(forecast.windowSec), 540, 121, 23,
-    willDrift ? red : white, { weight: 700 });
+  label(ctx, (window.open ? 'CLOSES IN' : 'OPENS IN') + '  ' + clockLabel(window.seconds), 540, 121, 23, white, { weight: 700 });
   label(ctx, from.name + ' → ' + to.name, 900, 89, 12, muted, { align: 'right' });
-  const right = { align: 'right', weight: 700 };
-  const crossing = clockLabel(forecast.crossNormal);
-  if (!forecast.open) {
-    label(ctx, 'SEALED  ·  OPENS ' + clockLabel(forecast.windowSec), 900, 110, 12, amber, right);
-    label(ctx, '−' + Math.ceil(forecast.windowSec) + 's O₂ · CROSS ' + crossing, 900, 130, 12, white, right);
-  } else if (willDrift) {
-    const clears = forecast.crossBoost <= forecast.windowSec;
-    label(ctx, crossing + ' TO CROSS → −' + forecast.driftO2 + 's O₂', 900, 110, 12, red, right);
-    label(ctx, 'Z BOOST ' + clockLabel(forecast.crossBoost) + ' (−8 D) · ' + (clears ? 'CLEARS' : 'STILL SHORT'),
-      900, 130, 12, clears ? teal : amber, right);
-  } else {
-    label(ctx, 'CROSS ' + crossing + '  ·  −' + forecast.fuelCost + '% FUEL', 900, 110, 12, white, right);
-    label(ctx, 'REWARD ' + tierLabel(forecast.targetTier) + ' DATA', 900, 130, 12, teal, right);
-  }
+  const status = state === 'closing' ? 'CLOSING SOON' : state.toUpperCase();
+  label(ctx, status, 900, 114, 12, color, { align: 'right', weight: 700 });
+  label(ctx, 'CROSS ' + clockLabel(run.lane.length / flightSpeed(run)), 900, 132, 11, muted, { align: 'right' });
 }
 
 function drawThreatWatch(ctx, run) {

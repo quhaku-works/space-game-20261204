@@ -1,6 +1,9 @@
 const benefitLabels = {
-  fuel: '+12 fuel', oxygen: '+22 seconds O₂', shield: 'Shield cooldown cleared',
-  window: '+8 seconds local alignment', hull: '+12 hull'
+  fuel: ['+12 fuel', '+12% FUEL'],
+  oxygen: ['+22 seconds O₂', '+22s O₂'],
+  shield: ['Shield cooldown cleared', 'SHIELD READY'],
+  window: ['+8 seconds local alignment', '+8s WINDOW'],
+  hull: ['+12 hull', '+12 HULL']
 };
 
 export function surveyAnomaly(run, anomaly) {
@@ -17,7 +20,10 @@ export function surveyAnomaly(run, anomaly) {
   if (anomaly.benefit === 'window') {
     for (const lane of run.system.lanes) lane.duration = Math.min(lane.period - 5, lane.duration + 8);
   }
-  run.notice(anomaly.name + ' surveyed  /  ' + benefitLabels[anomaly.benefit]);
+  const [notice, benefit] = benefitLabels[anomaly.benefit];
+  const { name, value, x, y } = anomaly;
+  run.discoveryFlash = { name, value, benefit, x, y, at: run.time, system: run.system.id };
+  run.notice(name + ' surveyed  /  ' + notice);
   run.audio('discovery');
   return true;
 }
